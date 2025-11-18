@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Sabotagem Global — Versão Avançada</title>
+
+<!-- Firebase (compat) -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<style>
+  :root {
+    --card-bg: rgba(255,255,255,0.9);
+    --accent: #008cff;
+  }
+
+  html,body { height:100%; margin:0; font-family: Inter, Arial, sans-serif; }
+
+  body {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: linear-gradient(135deg, #00eaff, #ffe600); /* ciano -> amarelo */
+    transition: filter 0.4s ease;
+  }
+
+  .container {
+    width: 420px;
+    max-width: calc(100% - 40px);
+    background: var(--card-bg);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+    padding: 24px;
+    text-align: center;
+  }
+
+  h1 { margin: 0 0 6px; font-size:20px; }
+  p { margin: 6px 0 12px; color:#333; }
+
+  input[type="password"], input[type="text"] {
+    width: 88%;
+    padding:10px;
+    border-radius:8px;
+    border: 1px solid #cfcfcf;
+    margin-top:8px;
+    font-size:14px;
+  }
+
+  button {
+    margin-top:12px;
+    padding:10px 18px;
+    border-radius:8px;
+    border:none;
+    background:var(--accent);
+    color:white;
+    font-weight:600;
+    cursor:pointer;
+  }
+
+  .erro {
+    color: #c62828;
+    font-weight:700;
+  }
+
+  .codigo {
+    font-family: "Courier New", monospace;
+    font-size:20px;
+    letter-spacing:2px;
+    margin:8px 0;
+  }
+
+  .progress-wrap {
+    margin-top:14px;
+    width: 90%;
+    height: 16px;
+    background: #eee;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .progress {
+    height: 100%;
+    width: 0%;
+    transition: width 1s linear;
+    background: linear-gradient(90deg, #ff7a00, #ff2d2d);
+  }
+
+  .small { font-size:12px; color:#555; margin-top:8px; }
+
+  /* Efeitos de sabotagem */
+  .shake {
+    animation: shake 0.6s infinite;
+  }
+  @keyframes shake {
+    0% { transform: translate(0,0); }
+    20% { transform: translate(-4px, 2px); }
+    40% { transform: translate(4px, -2px); }
+    60% { transform: translate(-3px, 1px); }
+    80% { transform: translate(3px, -1px); }
+    100% { transform: translate(0,0); }
+  }
+
+  .inverter {
+    filter: invert(1) hue-rotate(180deg);
+  }
+
+  /* cor trocada (garante leitura invertendo gradiente) */
+  .color-swap {
+    background: linear-gradient(135deg, #ff00d6, #00ff66) !important;
+  }
+
+  .muted {
+    opacity: 0.6;
+  }
+
+  .expired {
+    border: 2px dashed #c62828;
+  }
+</style>
+</head>
+<body>
+
+<div class="container" id="container">
+  <h1>Sabotagem Global — Carregando...</h1>
+  <p class="small">Conectando ao servidor...</p>
+</div>
+
+<script>
+/* ==================== CONFIGURE AQUI SEU FIREBASE =======================
+ Substitua pelos dados do seu projeto (passo 4). Esses valores não dão
+ acesso administrativo sozinhos — apenas conectam ao seu Realtime Database.
+========================================================================*/
+const firebaseConfig = {
+  apiKey: "AIzaSyAQ3VM59S-sX6DYXDqRX0_-nW8YmIrY6i8",
+  authDomain: "jogo-sabotagem-2d884.firebaseapp.com",
+  databaseURL: "https://jogo-sabotagem-2d884-default-rtdb.firebaseio.com",
+  projectId: "jogo-sabotagem-2d884",
+};
+/* ====================================================================== */
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* ----------------------- CONFIGURAÇÕES DO JOGO ------------------------- */
+const SENHA_DO_JOGO = "JeffinPVP_"; // troque para a sua senha
+const HORA_PARA_CONCERTAR = 60 * 60 * 1000; // 1 hora em ms
+const CICLO_SABOTAGEM = 24 * 60 * 60 * 1000; // 24h para próxima sabotagem
+const container = document.getElementById('container');
+
+/* ------------------------ UTILITÁRIOS DE UI ---------------------------- */
+
+function telaLogin() {
+  container.innerHTML = `
+    <h1>Bem-vindo</h1>
+    <p>Digite a senha para acessar o painel</p>
+    <input id="senha" type="password" placeholder="Senha do jogo" />
+    <div><button onclick="verificarSenha()">Entrar</button></div>
+    <p class="small">Protegido — somente quem souber pode jogar.</p>
+  `;
+}
+
+function verificarSenha() {
+  const val = document.getElementById('senha').value;
+  if (val === SENHA_DO_JOGO) iniciarSistema();
+  else alert('Senha incorreta!');
+}
+
+function mostrarEstadoNormal(proximaEmMs) {
+  const falta = formatDuration(proximaEmMs);
+  container.innerHTML = `
+    <h1>✔ Sistema funcionando</h1>
+    <p>Próxima sabotagem automática em: <strong>${falta}</strong></p>
+    <p class="small">Você verá a sabotagem ao vivo em todos os dispositivos.</p>
+  `;
+  removeEffects();
+}
+
+function mostrarErroVisual(codigo, tipo, deadlineTs, expired=false) {
+  const restante = Math.max(0, deadlineTs - Date.now());
+  const restanteTexto = formatDuration(restante);
+  container.innerHTML = `
+    <h1 class="erro">⚠ Sistema sabotado</h1>
+    <p>Tipo: <strong>${tipo}</strong></p>
+    <p>Use o código para consertar:</p>
+    <div class="codigo">${codigo}</div>
+    <input id="entrada" type="text" placeholder="Digite o código de reparo" />
+    <div><button onclick="corrigir()">Corrigir</button></div>
+
+    <div class="progress-wrap">
+      <div id="progressBar" class="progress"></div>
+    </div>
+    <div class="small" id="countdownText">${expired ? 'Tempo estourado — conserte agora mesmo' : 'Tempo restante: ' + restanteTexto}</div>
+  `;
+
+  applyEffects(tipo, expired);
+  playAlarmSound();
+  startProgressTimer(deadlineTs);
+}
+
+/* ----------------------- FUNÇÕES DE EFEITO ----------------------------- */
+
+let currentEffect = null;
+function applyEffects(tipo, expired) {
+  removeEffects();
+  const body = document.body;
+  currentEffect = tipo;
+  if (tipo === 'shake') {
+    body.classList.add('shake');
+  } else if (tipo === 'invert') {
+    body.classList.add('inverter');
+  } else if (tipo === 'colors') {
+    body.classList.add('color-swap');
+  }
+  if (expired) {
+    container.classList.add('expired');
+  } else {
+    container.classList.remove('expired');
+  }
+}
+
+function removeEffects() {
+  const body = document.body;
+  body.classList.remove('shake','inverter','color-swap');
+  container.classList.remove('expired');
+}
+
+/* ----------------------- PROGRESSO E CONTADOR -------------------------- */
+
+let progressInterval = null;
+function startProgressTimer(deadlineTs) {
+  clearInterval(progressInterval);
+  updateProgress(deadlineTs);
+  progressInterval = setInterval(() => updateProgress(deadlineTs), 1000);
+}
+
+function updateProgress(deadlineTs) {
+  const now = Date.now();
+  const total = HORA_PARA_CONCERTAR;
+  const elapsed = Math.min(total, Math.max(0, now - (deadlineTs - total)));
+  const pct = Math.max(0, Math.min(100, (elapsed / total) * 100));
+  const bar = document.getElementById('progressBar');
+  const text = document.getElementById('countdownText');
+  if (bar) bar.style.width = pct + '%';
+  if (text) {
+    const remaining = Math.max(0, deadlineTs - now);
+    if (remaining <= 0) text.textContent = 'Tempo estourado — corrija o quanto antes!';
+    else text.textContent = 'Tempo restante: ' + formatDuration(remaining);
+  }
+}
+
+/* ----------------------- GERAÇÃO DE CÓDIGO ------------------------------ */
+
+function gerarCodigoDificil(len = 10) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let s = "";
+  for (let i=0;i<len;i++) s += chars.charAt(Math.floor(Math.random()*chars.length));
+  return s;
+}
+
+/* ----------------------- SONS (WebAudio) ------------------------------- */
+
+function playAlarmSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.value = 520;
+    g.gain.setValueAtTime(0, ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 0.02);
+    g.gain.linearRampToValueAtTime(0.0, ctx.currentTime + 1.2);
+    o.connect(g); g.connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 1.25);
+  } catch(e) {
+    // WebAudio pode falhar em ambientes restritos; falha silenciosa
+    console.warn('Som não pôde ser tocado.', e);
+  }
+}
+
+/* ------------------------- CORRIGIR SISTEMA ---------------------------- */
+
+function corrigir() {
+  const entrada = (document.getElementById('entrada') || {}).value || '';
+  db.ref('sabotagem').once('value').then(snap => {
+    const dados = snap.val();
+    if (!dados) return alert('Estado do servidor não encontrado.');
+    if (entrada.trim() === dados.codigo) {
+      // corrigiu — marca ok e atualiza últimoCheck (mantém ultimo para próxima sabotagem)
+      db.ref('sabotagem').update({
+        status: 'ok',
+        corrigidoPor: 'manual',
+        corrigidoEm: Date.now()
+      }).then(() => {
+        alert('Sistema consertado com sucesso!');
+      });
+    } else {
+      alert('Código incorreto!');
+    }
+  });
+}
+
+/* ---------------------- LÓGICA CENTRAL (SYNC) -------------------------- */
+
+function iniciarSistema() {
+  const ref = db.ref('sabotagem');
+
+  // Ouve sempre mudanças no estado
+  ref.on('value', snap => {
+    const dados = snap.val();
+    const agora = Date.now();
+
+    // se não existe nada no servidor, cria a primeira sabotagem agora
+    if (!dados) {
+      const codigo = gerarCodigoDificil();
+      const tipo = escolherTipoAleatorio();
+      const ts = agora;
+      ref.set({
+        status: 'quebrado',
+        codigo: codigo,
+        tipo: tipo,
+        ultimo: ts,
+        deadline: ts + HORA_PARA_CONCERTAR
+      });
+      return;
+    }
+
+    // Calcule se precisa forçar nova sabotagem por ciclo de 24h
+    const ultimo = dados.ultimo || 0;
+    const passou24h = (agora - ultimo) >= CICLO_SABOTAGEM;
+
+    // Caso tenha passado 24h, dispara uma nova sabotagem (mesmo para todos)
+    if (passou24h && (dados.status !== 'quebrado' || (dados.deadline && agora > dados.deadline))) {
+      const novoCodigo = gerarCodigoDificil();
+      const tipo = escolherTipoAleatorio();
+      const ts = agora;
+      ref.update({
+        status: 'quebrado',
+        codigo: novoCodigo,
+        tipo: tipo,
+        ultimo: ts,
+        deadline: ts + HORA_PARA_CONCERTAR
+      });
+      return;
+    }
+
+    // Se já está quebrado, mostrar a interface correspondente
+    if (dados.status === 'quebrado') {
+      const deadline = dados.deadline || (dados.ultimo + HORA_PARA_CONCERTAR);
+      const expired = Date.now() > deadline;
+      mostrarErroVisual(dados.codigo, dados.tipo || 'desconhecido', deadline, expired);
+      return;
+    }
+
+    // status ok — mostrar ok e tempo até próxima sabotagem
+    if (dados.status === 'ok') {
+      const proxima = (dados.ultimo || agora) + CICLO_SABOTAGEM;
+      mostrarEstadoNormal(Math.max(0, proxima - agora));
+      return;
+    }
+
+    // fallback: mostrar ok
+    mostrarEstadoNormal(CICLO_SABOTAGEM);
+  });
+}
+
+/* ---------------------- ESCOLHA DO TIPO DE SABOTAGEM ------------------- */
+
+function escolherTipoAleatorio() {
+  // Tipos: 'colors' (troca cores), 'shake' (tremor), 'invert' (invert screen)
+  const tipos = ['colors','shake','invert'];
+  return tipos[Math.floor(Math.random()*tipos.length)];
+}
+
+/* ------------------------ FORMATAÇÃO DE TEMPO -------------------------- */
+
+function formatDuration(ms) {
+  const total = Math.max(0, Math.floor(ms/1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h>0) return `${h}h ${m}m ${s}s`;
+  if (m>0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+/* ------------------------- INÍCIO DA APLICAÇÃO ------------------------- */
+telaLogin();
+
+</script>
+</body>
+</html>
